@@ -18,6 +18,9 @@ _whisper_model_cache = {}
 
 def calculate_similarity(text1: str, text2: str) -> float:
     """2つのテキストの類似度を計算"""
+    # パフォーマンス最適化: 完全に一致する場合は即座に 1.0 を返す (早期リターン)
+    if text1 == text2:
+        return 1.0
     return difflib.SequenceMatcher(None, text1, text2).ratio()
 
 
