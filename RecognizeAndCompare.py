@@ -7,6 +7,7 @@ import os
 import difflib
 from typing import List, Dict, Any
 import tempfile
+import concurrent.futures
 
 # unittest から RecognizeAndCompare.sr / .whisper をパッチできるようにモジュール変数として保持
 sr = None  # type: ignore
@@ -174,16 +175,42 @@ def main():
             data = json.load(f)
 
         tasks = data.get("tasks", [])
-        results = []
+        results = [None] * len(tasks)
+        completed = 0
 
-        # 各タスクを処理
-        for i, task in enumerate(tasks):
-            # 進捗をstderrに出力（UI側で進捗表示用）
-            progress = (i + 1) * 100 // len(tasks) if tasks else 100
-            print(f"Processing task {i+1}/{len(tasks)} ({progress}%)", file=sys.stderr)
+        # パフォーマンス最適化: ThreadPoolExecutorを使用してタスクを並行処理
+        # Google API (I/O) はマルチスレッド化。Whisper (ML/CPU) はスレッド競合やOOMを避けるため逐次処理推奨
+        workers = 4 if engine != "whisper" else 1
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
+            # タスクを投入
+            future_to_index = {
+                executor.submit(process_task, task, engine, language_code, whisper_model): i
+                for i, task in enumerate(tasks)
+            }
 
-            result = process_task(task, engine, language_code, whisper_model)
-            results.append(result)
+            # 完了順に結果を収集
+            for future in concurrent.futures.as_completed(future_to_index):
+                i = future_to_index[future]
+                try:
+                    result = future.result()
+                except Exception as exc:
+                    # process_task は通常例外をキャッチして error フィールドに格納するが、
+                    # 万が一の呼び出しエラーに備える
+                    result = {
+                        "id": tasks[i].get("id", "unknown"),
+                        "similarity": 0.0,
+                        "script_text": tasks[i].get("scriptText", ""),
+                        "recognized_text": "",
+                        "diff": [],
+                        "error": str(exc)
+                    }
+
+                results[i] = result
+                completed += 1
+
+                # 進捗をstderrに出力（UI側で進捗表示用）
+                progress = completed * 100 // len(tasks) if tasks else 100
+                print(f"Processing task {completed}/{len(tasks)} ({progress}%)", file=sys.stderr)
 
         # 結果をJSONとして出力
         output = {"results": results}
