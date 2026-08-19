@@ -770,10 +770,13 @@ public class MainViewController implements Initializable {
         try {
             csvData.clear();
             csvIds.clear();
-            csvIds.add("未選択");
+            List<String> tempCsvIds = new ArrayList<>();
+            tempCsvIds.add("未選択");
             Path p = Paths.get(filePath);
-            if (!Files.exists(p))
+            if (!Files.exists(p)) {
+                csvIds.setAll(tempCsvIds);
                 return;
+            }
 
             // まずUTF-8で読み込み、文字化けを検知したらWindows-31Jにフォールバック
             List<String> lines = Files.readAllLines(p, StandardCharsets.UTF_8);
@@ -785,16 +788,22 @@ public class MainViewController implements Initializable {
                 }
             }
             
-            if (lines.isEmpty())
+            if (lines.isEmpty()) {
+                csvIds.setAll(tempCsvIds);
                 return;
+            }
             
             for (int i = 0; i < lines.size(); i++) {
                 String[] row = lines.get(i).split(",", -1);
                 csvData.add(row);
                 
                 if (i > 0 && row.length > 0) 
-                    csvIds.add(row[0].trim());
+                    tempCsvIds.add(row[0].trim());
             }
+
+            // ⚡ Bolt: ObservableListへの一括追加により、レイアウト/レンダリングの再計算を削減
+            csvIds.setAll(tempCsvIds);
+
             setupCsvPreviewTable(csvData);
             showCardWithAnimation(csvPreviewCard);
             updateStatus("CSVファイルを読み込みました", false);
@@ -832,8 +841,9 @@ public class MainViewController implements Initializable {
         try {
             audioMappings.clear();
             Path dir = Paths.get(folderPath);
-            if (!Files.exists(dir))
+            if (!Files.exists(dir)) {
                 return;
+            }
             
             List<String> audioFiles = Files.list(dir)
                     .filter(path -> {
@@ -844,8 +854,12 @@ public class MainViewController implements Initializable {
                     .sorted()
                     .collect(Collectors.toList());
             
+            List<AudioMapping> tempAudioMappings = new ArrayList<>(audioFiles.size());
             for (String fn : audioFiles) 
-                audioMappings.add(new AudioMapping(fn, "未選択"));
+                tempAudioMappings.add(new AudioMapping(fn, "未選択"));
+
+            // ⚡ Bolt: ObservableListへの一括追加により、レイアウト/レンダリングの再計算を削減
+            audioMappings.setAll(tempAudioMappings);
             
             showCardWithAnimation(audioMappingCard);
             updateStatus("音声フォルダを読み込みました (" + audioFiles.size() + "件)", false);
@@ -1081,10 +1095,13 @@ public class MainViewController implements Initializable {
                             BatchResult batch = gson.fromJson(outStr, BatchResult.class);
                             Platform.runLater(() -> {
                                 if (batch != null && batch.results != null) {
+                                    List<ValidationResult> tempResults = new ArrayList<>(batch.results.size());
                                     for (PythonResult res : batch.results) {
                                         String status = res.error != null ? "error" : (res.similarity >= 0.9 ? "success" : "warning");
-                                        results.add(new ValidationResult(res.id, res.similarity, res.script_text, res.recognized_text, status));
+                                        tempResults.add(new ValidationResult(res.id, res.similarity, res.script_text, res.recognized_text, status));
                                     }
+                                    // ⚡ Bolt: ObservableListへの一括追加により、レイアウト/レンダリングの再計算を削減
+                                    results.addAll(tempResults);
                                 }
                             });
                             parsedAny = true;
@@ -1101,10 +1118,14 @@ public class MainViewController implements Initializable {
                                 BatchResult batch = gson.fromJson(jsonCandidate, BatchResult.class);
                                 Platform.runLater(() -> {
                                     if (batch != null && batch.results != null) {
+                                        List<ValidationResult> tempResults = new ArrayList<>(batch.results.size());
                                         for (PythonResult res : batch.results) {
                                             String status = res.error != null ? "error" : (res.similarity >= 0.9 ? "success" : "warning");
-                                            results.add(new ValidationResult(res.id, res.similarity, res.script_text, res.recognized_text, status));
+                                            tempResults.add(new ValidationResult(res.id, res.similarity, res.script_text, res.recognized_text, status));
                                         }
+                                        // ⚡ Bolt: ObservableListへの一括追加により、レイアウト/レンダリングの再計算を削減
+                                        results.addAll(tempResults);
+
                                         if (!batch.results.isEmpty()) {
                                             String reason = batch.results.get(0).error;
                                             if (reason != null) 
